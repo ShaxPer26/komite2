@@ -19,6 +19,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <!-- Firebase 10.12.5 Compat SDKs -->
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-app-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-auth-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-firestore-compat.js"></script>
   <style>
     body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -45,17 +49,28 @@
       <nav class="flex items-center gap-1 sm:gap-1.5">
         <button id="nav-setup" type="button" class="nav-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5">
           <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
-          <span>Test Kur</span>
+          <span class="hidden sm:inline">Test Kur</span>
         </button>
         <button id="nav-quiz" type="button" class="nav-btn hidden px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5">
           <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
-          <span>Aktif Test</span>
+          <span class="hidden sm:inline">Aktif Test</span>
+        </button>
+        <button id="nav-leaderboard" type="button" class="nav-btn hidden px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5">
+          <i data-lucide="trophy" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Sıralama</span>
         </button>
         <button id="nav-stats" type="button" class="nav-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5">
           <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
-          <span class="hidden xs:inline sm:inline">İstatistik</span>
+          <span class="hidden md:inline">İstatistik</span>
         </button>
-        <button id="btn-shortcuts" type="button" title="Klavye Kısayolları" class="p-2 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+        <button id="nav-admin" type="button" class="nav-btn hidden px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+          <span class="hidden md:inline">Admin</span>
+        </button>
+
+        <div id="auth-header-slot" class="flex items-center"></div>
+
+        <button id="btn-shortcuts" type="button" title="Klavye Kısayolları" class="p-2 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors hidden sm:flex">
           <i data-lucide="keyboard" class="w-4 h-4"></i>
         </button>
         <button id="btn-theme" type="button" title="Tema Değiştir" class="p-2 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
@@ -65,6 +80,11 @@
     </div>
   </header>
 
+  <!-- Banned Banner (shown only if user is banned by admin) -->
+  <div id="banned-banner" class="hidden bg-rose-600 text-white text-xs sm:text-sm py-2 px-4 text-center font-medium">
+    Hesabın yönetici tarafından kısıtlandığı için sıralama tablosunda görünmüyorsun. Soruları çözmeye devam edebilirsin.
+  </div>
+
   <!-- Main Content -->
   <main id="app-root" class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
     <!-- Rendered dynamically -->
@@ -73,7 +93,45 @@
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- Modal Backdrop -->
+  <!-- Welcome / Login Gate Overlay -->
+  <div id="auth-gate-backdrop" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl fade-in space-y-5">
+      <div class="text-center space-y-2">
+        <div class="w-12 h-12 rounded-2xl bg-teal-600 text-white flex items-center justify-center mx-auto shadow-md shadow-teal-600/20">
+          <i data-lucide="stethoscope" class="w-6 h-6"></i>
+        </div>
+        <h2 class="text-xl font-extrabold tracking-tight">Komite 2 Soru Bankası</h2>
+        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">501 çıkmış, formatif ve çalışma sorusu tek yerde.</p>
+      </div>
+
+      <div class="p-3.5 rounded-2xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200/80 dark:border-teal-900 text-xs text-teal-900 dark:text-teal-200 flex items-start gap-2.5 leading-relaxed">
+        <i data-lucide="lock" class="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5"></i>
+        <span><strong>Gizlilik güvencesi:</strong> Google ile giriş yaptığında <strong>e-posta adresin ve hesap bilgilerin kimseye gösterilmez</strong>. Sıralamada yalnızca kendi belirlediğin kullanıcı adı görünür ve istediğin zaman değiştirebilirsin.</span>
+      </div>
+
+      <div class="space-y-2.5">
+        <button type="button" id="gate-google-btn" class="w-full py-3 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-sm hover:opacity-90 transition-opacity flex items-center justify-center gap-2.5 shadow-sm">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.27v3.1A12 12 0 0 0 12 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l4.01-3.1z"/>
+            <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.61l4.01 3.1c.95-2.84 3.6-4.94 6.72-4.94z"/>
+          </svg>
+          <span>Google ile Giriş Yap</span>
+        </button>
+
+        <button type="button" id="gate-guest-btn" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-sm text-slate-700 dark:text-slate-200 transition-colors">
+          Misafir Olarak Devam Et
+        </button>
+      </div>
+
+      <p class="text-[11px] text-center text-slate-400 dark:text-slate-500">
+        Misafir modunda tüm soruları çözebilirsin; sıralama tablosu ve bulut senkronizasyonu yalnızca giriş yapanlara açıktır.
+      </p>
+    </div>
+  </div>
+
+  <!-- General Modal Backdrop -->
   <div id="modal-backdrop" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-4">
     <div id="modal-box" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 shadow-2xl fade-in">
       <!-- Modal content injected here -->
@@ -109,6 +167,30 @@
   (function() {
     'use strict';
 
+    // ==================== FIREBASE CONFIG ====================
+    const firebaseConfig = {
+      apiKey: "AIzaSyArjYhf6EfZgU1OAWR-ofz4BJqYMurLsHo",
+      authDomain: "komite2-16cb0.firebaseapp.com",
+      projectId: "komite2-16cb0",
+      storageBucket: "komite2-16cb0.firebasestorage.app",
+      messagingSenderId: "32445988454",
+      appId: "1:32445988454:web:7c3340bea6bf15f66737a7"
+    };
+
+    let fbAuth = null;
+    let fbDb = null;
+    try {
+      if (window.firebase && !firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+      }
+      if (window.firebase) {
+        fbAuth = firebase.auth();
+        fbDb = firebase.firestore();
+      }
+    } catch (e) {
+      console.warn('Firebase init skipped:', e);
+    }
+
     const ALL_QUESTIONS = JSON.parse(document.getElementById('questions-data').textContent);
 
     const DEPT_COLORS = {
@@ -132,6 +214,7 @@
     const ALL_AUTHORS = Array.from(new Set(ALL_QUESTIONS.map(q => q.author))).sort((a, b) => a.localeCompare(b, 'tr'));
 
     const STORAGE_KEY = 'imu_komite2_quiz_v1';
+    const GUEST_PREF_KEY = 'imu_komite2_guest_dismissed';
 
     function loadProgress() {
       try {
@@ -139,9 +222,9 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           return {
-            history: parsed.history || {},      // { qid: { correct: bool, attempts: n, wrongCount: n } }
-            starred: parsed.starred || {},      // { qid: true }
-            notes: parsed.notes || {},          // { qid: "note text" }
+            history: parsed.history || {},
+            starred: parsed.starred || {},
+            notes: parsed.notes || {},
             dark: !!parsed.dark
           };
         }
@@ -149,42 +232,80 @@
       return { history: {}, starred: {}, notes: {}, dark: false };
     }
 
-    function saveProgress() {
+    function hasGuestDismissed() {
+      try { return localStorage.getItem(GUEST_PREF_KEY) === '1'; } catch (e) { return false; }
+    }
+
+    function setGuestDismissed(val) {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
+        if (val) localStorage.setItem(GUEST_PREF_KEY, '1');
+        else localStorage.removeItem(GUEST_PREF_KEY);
       } catch (e) {}
     }
 
+    let cloudSyncTimer = null;
+    function saveProgress(skipCloud) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
+      } catch (e) {}
+      if (!skipCloud && state.auth.user && fbDb && state.auth.username) {
+        if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+        cloudSyncTimer = setTimeout(() => { syncProgressToCloud(); }, 600);
+      }
+    }
+
     const state = {
-      view: 'setup', // 'setup' | 'quiz' | 'results' | 'stats'
+      view: 'setup', // 'setup' | 'quiz' | 'results' | 'stats' | 'leaderboard' | 'admin'
       progress: loadProgress(),
+      auth: {
+        ready: false,
+        user: null,          // Firebase user object { uid }
+        username: '',
+        usernameLower: '',
+        banned: false,
+        isAdmin: false,
+        isFounder: false,
+        founderUid: '',
+        adminUids: [],
+        guestMode: hasGuestDismissed()
+      },
+      leaderboard: {
+        loading: false,
+        error: null,
+        tab: 'correct',      // 'correct' | 'solved' | 'accuracy'
+        rows: []
+      },
+      admin: {
+        loading: false,
+        search: '',
+        filter: 'all',       // 'all' | 'banned' | 'admins'
+        users: []
+      },
       filters: {
-        depts: new Set(),          // empty = all
-        years: new Set(),          // empty = all
-        sourceType: 'all',         // 'all' | 'Çıkmış Soru' | 'Çalışma Sorusu'
+        depts: new Set(),
+        years: new Set(),
+        sourceType: 'all',
         author: 'all',
-        status: 'all',             // 'all' | 'unseen' | 'wrong' | 'starred'
+        status: 'all',
         includeCancelled: false,
         search: '',
-        mode: 'study',             // 'study' | 'exam'
+        mode: 'study',
         shuffleQuestions: true,
         shuffleOptions: false,
-        limit: 'all'               // 'all' | 10 | 20 | 40 | 80
+        limit: 'all'
       },
-      quiz: null, // { items: [...], index: 0, answers: {}, checked: {}, startTime: ms, elapsedSec: 0, finished: false, mode: 'study'|'exam', shuffleOptions: bool }
+      quiz: null,
       resultsFilter: 'all',
       noteOpen: false
     };
 
     let timerInterval = null;
 
+    // ==================== HELPERS ====================
     function applyTheme() {
       const root = document.documentElement;
-      if (state.progress.dark) {
-        root.classList.add('dark');
-      } else {
-        root.classList.remove('dark');
-      }
+      if (state.progress.dark) root.classList.add('dark');
+      else root.classList.remove('dark');
       const icon = document.getElementById('theme-icon');
       if (icon) {
         icon.setAttribute('data-lucide', state.progress.dark ? 'sun' : 'moon');
@@ -200,20 +321,21 @@
         : type === 'error'
           ? 'bg-rose-600 text-white'
           : 'bg-slate-800 dark:bg-slate-100 text-white dark:text-slate-900';
-      el.className = `${colors} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium fade-in pointer-events-auto`;
+      el.className = `${colors} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium fade-in pointer-events-auto max-w-xs sm:max-w-sm`;
       el.textContent = msg;
       container.appendChild(el);
       setTimeout(() => {
         el.style.opacity = '0';
         el.style.transition = 'opacity 0.25s';
         setTimeout(() => el.remove(), 260);
-      }, 2400);
+      }, 2800);
     }
 
-    function openModal(html) {
+    function openModal(html, lockClose = false) {
       const backdrop = document.getElementById('modal-backdrop');
       const box = document.getElementById('modal-box');
       box.innerHTML = html;
+      backdrop.dataset.locked = lockClose ? '1' : '0';
       backdrop.classList.remove('hidden');
       backdrop.classList.add('flex');
       if (window.lucide) window.lucide.createIcons();
@@ -221,8 +343,22 @@
 
     function closeModal() {
       const backdrop = document.getElementById('modal-backdrop');
+      backdrop.dataset.locked = '0';
       backdrop.classList.add('hidden');
       backdrop.classList.remove('flex');
+    }
+
+    function openAuthGate() {
+      const bd = document.getElementById('auth-gate-backdrop');
+      bd.classList.remove('hidden');
+      bd.classList.add('flex');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function closeAuthGate() {
+      const bd = document.getElementById('auth-gate-backdrop');
+      bd.classList.add('hidden');
+      bd.classList.remove('flex');
     }
 
     function escapeHtml(str) {
@@ -253,6 +389,552 @@
       return a;
     }
 
+    function computeUserMetrics(historyObj) {
+      const h = historyObj || {};
+      const ids = Object.keys(h);
+      let solvedCount = 0;
+      let correctCount = 0;
+      let wrongCount = 0;
+      for (const id of ids) {
+        solvedCount++;
+        if (h[id] && h[id].correct) correctCount++;
+        else wrongCount++;
+      }
+      const accuracy = solvedCount > 0 ? Math.round((correctCount / solvedCount) * 1000) / 10 : 0;
+      return { solvedCount, correctCount, wrongCount, accuracy };
+    }
+
+    function normalizeUsername(raw) {
+      return raw.trim().toLocaleLowerCase('tr');
+    }
+
+    function validateUsername(raw) {
+      const s = raw.trim();
+      if (s.length < 3 || s.length > 20) return 'Kullanıcı adı 3 ile 20 karakter arasında olmalı.';
+      if (!/^[a-zA-Z0-9çğıöşüÇĞİÖŞÜ._-]+$/.test(s)) {
+        return 'Sadece harf, rakam, nokta (.), alt çizgi (_) ve tire (-) kullanabilirsin.';
+      }
+      return null;
+    }
+
+    // ==================== FIREBASE AUTH & FIRESTORE ====================
+    async function signInWithGoogle() {
+      if (!fbAuth) {
+        showToast('Firebase bağlantısı kurulamadı.', 'error');
+        return;
+      }
+      try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        await fbAuth.signInWithPopup(provider);
+        closeAuthGate();
+        showToast('Google ile giriş yapıldı!', 'success');
+      } catch (err) {
+        if (err && err.code === 'auth/popup-blocked') {
+          try {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            await fbAuth.signInWithRedirect(provider);
+          } catch (e2) {
+            showToast('Giriş penceresi açılamadı.', 'error');
+          }
+        } else if (err && err.code === 'auth/unauthorized-domain') {
+          showToast('Bu alan adı Firebase Authorized Domains listesinde değil.', 'error');
+        } else if (err && err.code !== 'auth/popup-closed-by-user') {
+          showToast('Giriş hatası: ' + (err.message || 'Bilinmeyen hata'), 'error');
+        }
+      }
+    }
+
+    async function signOutUser() {
+      if (!fbAuth) return;
+      try {
+        await fbAuth.signOut();
+        state.auth.user = null;
+        state.auth.username = '';
+        state.auth.usernameLower = '';
+        state.auth.banned = false;
+        state.auth.isAdmin = false;
+        state.auth.isFounder = false;
+        state.auth.founderUid = '';
+        state.auth.adminUids = [];
+        state.auth.guestMode = true;
+        setGuestDismissed(true);
+        if (state.view === 'leaderboard' || state.view === 'admin') {
+          state.view = 'setup';
+        }
+        closeModal();
+        showToast('Çıkış yapıldı. Misafir modundasın.');
+        render();
+      } catch (e) {
+        showToast('Çıkış yapılırken hata oluştu.', 'error');
+      }
+    }
+
+    async function ensureAdminBootstrapAndLoad(uid) {
+      if (!fbDb) return;
+      const adminRef = fbDb.collection('meta').doc('admins');
+      try {
+        await fbDb.runTransaction(async tx => {
+          const snap = await tx.get(adminRef);
+          if (!snap.exists) {
+            tx.set(adminRef, { founderUid: uid, adminUids: [uid], createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+            state.auth.founderUid = uid;
+            state.auth.adminUids = [uid];
+            state.auth.isAdmin = true;
+            state.auth.isFounder = true;
+          } else {
+            const d = snap.data() || {};
+            const list = Array.isArray(d.adminUids) ? d.adminUids : [];
+            const founder = d.founderUid || list[0] || '';
+            if (!d.founderUid && founder === uid) {
+              tx.update(adminRef, { founderUid: uid });
+            }
+            state.auth.founderUid = founder;
+            state.auth.adminUids = list;
+            state.auth.isAdmin = list.includes(uid);
+            state.auth.isFounder = founder === uid;
+          }
+        });
+      } catch (e) {
+        try {
+          const snap = await adminRef.get();
+          const d = snap.exists ? (snap.data() || {}) : {};
+          const list = Array.isArray(d.adminUids) ? d.adminUids : [];
+          const founder = d.founderUid || list[0] || '';
+          state.auth.founderUid = founder;
+          state.auth.adminUids = list;
+          state.auth.isAdmin = list.includes(uid);
+          state.auth.isFounder = founder === uid;
+        } catch (e2) {}
+      }
+    }
+
+    async function loadUserCloudProfile(user) {
+      if (!fbDb || !user) return;
+      await ensureAdminBootstrapAndLoad(user.uid);
+      const userRef = fbDb.collection('users').doc(user.uid);
+      const lbRef = fbDb.collection('leaderboard').doc(user.uid);
+
+      try {
+        const [userSnap, lbSnap] = await Promise.all([userRef.get(), lbRef.get()]);
+        if (userSnap.exists) {
+          const data = userSnap.data() || {};
+          state.auth.username = data.username || '';
+          state.auth.usernameLower = data.usernameLower || '';
+          state.auth.banned = !!(lbSnap.exists ? lbSnap.data().banned : data.banned);
+
+          // Merge local + cloud progress
+          const cloudHist = data.history || {};
+          const mergedHist = { ...cloudHist };
+          for (const [qid, locVal] of Object.entries(state.progress.history || {})) {
+            if (!mergedHist[qid] || (locVal.attempts || 0) > (mergedHist[qid].attempts || 0)) {
+              mergedHist[qid] = locVal;
+            }
+          }
+          state.progress.history = mergedHist;
+          state.progress.starred = { ...(data.starred || {}), ...(state.progress.starred || {}) };
+          state.progress.notes = { ...(data.notes || {}), ...(state.progress.notes || {}) };
+          saveProgress(true);
+        } else {
+          state.auth.username = '';
+          state.auth.usernameLower = '';
+          state.auth.banned = false;
+        }
+      } catch (e) {
+        console.warn('Profile load error:', e);
+      }
+
+      updateBannedBanner();
+      render();
+
+      if (!state.auth.username) {
+        openUsernameModal(true);
+      } else {
+        syncProgressToCloud();
+      }
+    }
+
+    async function syncProgressToCloud() {
+      const user = state.auth.user;
+      if (!fbDb || !user || !state.auth.username) return;
+      const m = computeUserMetrics(state.progress.history);
+      const now = firebase.firestore.FieldValue.serverTimestamp();
+      try {
+        await fbDb.collection('users').doc(user.uid).set({
+          username: state.auth.username,
+          usernameLower: state.auth.usernameLower,
+          history: state.progress.history,
+          starred: state.progress.starred,
+          notes: state.progress.notes,
+          updatedAt: now
+        }, { merge: true });
+
+        const lbRef = fbDb.collection('leaderboard').doc(user.uid);
+        const lbSnap = await lbRef.get();
+        const bannedVal = lbSnap.exists ? !!lbSnap.data().banned : false;
+        state.auth.banned = bannedVal;
+        updateBannedBanner();
+
+        await lbRef.set({
+          uid: user.uid,
+          username: state.auth.username,
+          usernameLower: state.auth.usernameLower,
+          solvedCount: m.solvedCount,
+          correctCount: m.correctCount,
+          wrongCount: m.wrongCount,
+          accuracy: m.accuracy,
+          banned: bannedVal,
+          updatedAt: now
+        }, { merge: true });
+      } catch (e) {
+        console.warn('Cloud sync warning:', e);
+      }
+    }
+
+    async function claimOrChangeUsername(newRaw) {
+      const errMsg = validateUsername(newRaw);
+      if (errMsg) return { ok: false, error: errMsg };
+      const clean = newRaw.trim();
+      const newLower = normalizeUsername(clean);
+      const user = state.auth.user;
+      if (!fbDb || !user) return { ok: false, error: 'Önce Google ile giriş yapmalısın.' };
+
+      const oldLower = state.auth.usernameLower;
+      if (oldLower === newLower && state.auth.username === clean) {
+        return { ok: true };
+      }
+
+      try {
+        await fbDb.runTransaction(async tx => {
+          // 1) ALL READS FIRST (Firestore transaction requirement)
+          const newNameRef = fbDb.collection('usernames').doc(newLower);
+          const lbRef = fbDb.collection('leaderboard').doc(user.uid);
+          const oldNameRef = (oldLower && oldLower !== newLower) ? fbDb.collection('usernames').doc(oldLower) : null;
+
+          const newNameSnap = await tx.get(newNameRef);
+          const lbSnap = await tx.get(lbRef);
+          const oldSnap = oldNameRef ? await tx.get(oldNameRef) : null;
+
+          if (newNameSnap.exists && newNameSnap.data().uid !== user.uid) {
+            throw new Error('TAKEN');
+          }
+
+          // 2) ALL WRITES AFTER READS
+          if (oldNameRef && oldSnap && oldSnap.exists && oldSnap.data().uid === user.uid) {
+            tx.delete(oldNameRef);
+          }
+
+          tx.set(newNameRef, { uid: user.uid, username: clean });
+
+          const m = computeUserMetrics(state.progress.history);
+          const now = firebase.firestore.FieldValue.serverTimestamp();
+
+          const userRef = fbDb.collection('users').doc(user.uid);
+          tx.set(userRef, {
+            username: clean,
+            usernameLower: newLower,
+            history: state.progress.history,
+            starred: state.progress.starred,
+            notes: state.progress.notes,
+            updatedAt: now
+          }, { merge: true });
+
+          const bannedVal = lbSnap.exists ? !!lbSnap.data().banned : false;
+          tx.set(lbRef, {
+            uid: user.uid,
+            username: clean,
+            usernameLower: newLower,
+            solvedCount: m.solvedCount,
+            correctCount: m.correctCount,
+            wrongCount: m.wrongCount,
+            accuracy: m.accuracy,
+            banned: bannedVal,
+            updatedAt: now
+          }, { merge: true });
+        });
+
+        state.auth.username = clean;
+        state.auth.usernameLower = newLower;
+        return { ok: true };
+      } catch (e) {
+        if (e && e.message === 'TAKEN') {
+          return { ok: false, error: 'Bu kullanıcı adı zaten alınmış, lütfen başka bir ad dene.' };
+        }
+        return { ok: false, error: 'Kaydedilemedi: ' + (e.message || 'Yetki veya bağlantı hatası') };
+      }
+    }
+
+    async function fetchLeaderboard() {
+      if (!fbDb || !state.auth.user) return;
+      state.leaderboard.loading = true;
+      state.leaderboard.error = null;
+      render();
+      try {
+        const snap = await fbDb.collection('leaderboard').get();
+        const rows = [];
+        snap.forEach(doc => {
+          const d = doc.data();
+          if (d && d.username && !d.banned) {
+            rows.push({
+              uid: doc.id,
+              username: d.username,
+              solvedCount: Number(d.solvedCount || 0),
+              correctCount: Number(d.correctCount || 0),
+              wrongCount: Number(d.wrongCount || 0),
+              accuracy: Number(d.accuracy || 0)
+            });
+          }
+        });
+        state.leaderboard.rows = rows;
+      } catch (e) {
+        state.leaderboard.error = 'Sıralama yüklenemedi. Firestore güvenlik kurallarını yayınladığından emin ol.';
+      } finally {
+        state.leaderboard.loading = false;
+        render();
+      }
+    }
+
+    async function fetchAdminData() {
+      if (!fbDb || !state.auth.user || !state.auth.isAdmin) return;
+      state.admin.loading = true;
+      render();
+      try {
+        const [adminSnap, lbSnap] = await Promise.all([
+          fbDb.collection('meta').doc('admins').get(),
+          fbDb.collection('leaderboard').get()
+        ]);
+        const adData = adminSnap.exists ? (adminSnap.data() || {}) : {};
+        const adminUids = Array.isArray(adData.adminUids) ? adData.adminUids : [];
+        const founderUid = adData.founderUid || adminUids[0] || '';
+        state.auth.founderUid = founderUid;
+        state.auth.adminUids = adminUids;
+        state.auth.isAdmin = adminUids.includes(state.auth.user.uid);
+        state.auth.isFounder = founderUid === state.auth.user.uid;
+
+        const users = [];
+        lbSnap.forEach(doc => {
+          const d = doc.data() || {};
+          users.push({
+            uid: doc.id,
+            username: d.username || '(isimsiz)',
+            solvedCount: Number(d.solvedCount || 0),
+            correctCount: Number(d.correctCount || 0),
+            accuracy: Number(d.accuracy || 0),
+            banned: !!d.banned,
+            isFounder: doc.id === founderUid,
+            isAdmin: adminUids.includes(doc.id)
+          });
+        });
+        users.sort((a, b) => Number(b.isFounder) - Number(a.isFounder) || Number(b.isAdmin) - Number(a.isAdmin) || Number(b.banned) - Number(a.banned) || b.solvedCount - a.solvedCount);
+        state.admin.users = users;
+      } catch (e) {
+        showToast('Yönetici verileri alınamadı.', 'error');
+      } finally {
+        state.admin.loading = false;
+        render();
+      }
+    }
+
+    async function adminToggleBan(targetUid, nextBan) {
+      if (!fbDb || !state.auth.isAdmin) return;
+      if (targetUid === state.auth.user.uid && nextBan) {
+        showToast('Kendini engelleyemezsin.', 'error');
+        return;
+      }
+      if (targetUid === state.auth.founderUid && nextBan) {
+        showToast('Kurucu Admin engellenemez.', 'error');
+        return;
+      }
+      if (state.auth.adminUids.includes(targetUid) && !state.auth.isFounder && nextBan) {
+        showToast('Adminler birbirini engelleyemez.', 'error');
+        return;
+      }
+      try {
+        await fbDb.collection('leaderboard').doc(targetUid).update({ banned: nextBan });
+        showToast(nextBan ? 'Kullanıcı engellendi ve sıralamadan gizlendi.' : 'Kullanıcının engeli kaldırıldı.', 'success');
+        await fetchAdminData();
+      } catch (e) {
+        showToast('İşlem başarısız: ' + (e.message || 'Yetki hatası'), 'error');
+      }
+    }
+
+    async function adminToggleRole(targetUid, makeAdmin) {
+      if (!fbDb || !state.auth.isAdmin) return;
+      if (!state.auth.isFounder) {
+        showToast('Admin yetkisi sadece Kurucu Admin tarafından yönetilebilir.', 'error');
+        return;
+      }
+      if (targetUid === state.auth.founderUid && !makeAdmin) {
+        showToast('Kurucu Admin kendi yetkisini doğrudan kaldıramaz; önce kuruculuğu başka bir admine devret.', 'error');
+        return;
+      }
+      const adminRef = fbDb.collection('meta').doc('admins');
+      try {
+        await fbDb.runTransaction(async tx => {
+          const snap = await tx.get(adminRef);
+          const d = snap.exists ? (snap.data() || {}) : {};
+          const current = Array.isArray(d.adminUids) ? d.adminUids.slice() : [];
+          const founder = d.founderUid || current[0] || '';
+          if (founder !== state.auth.user.uid) throw new Error('NOT_FOUNDER');
+
+          let nextList;
+          if (makeAdmin) {
+            nextList = current.includes(targetUid) ? current : [...current, targetUid];
+          } else {
+            if (targetUid === founder) throw new Error('IS_FOUNDER');
+            nextList = current.filter(id => id !== targetUid);
+            if (nextList.length < 1) throw new Error('LAST_ADMIN');
+          }
+          tx.update(adminRef, { founderUid: founder, adminUids: nextList });
+          state.auth.adminUids = nextList;
+          state.auth.isAdmin = nextList.includes(state.auth.user.uid);
+        });
+
+        showToast(makeAdmin ? 'Kullanıcıya admin yetkisi verildi.' : 'Admin yetkisi kaldırıldı.', 'success');
+        await fetchAdminData();
+      } catch (e) {
+        if (e && e.message === 'LAST_ADMIN') {
+          showToast('Sistemde her zaman en az 1 admin kalmalıdır!', 'error');
+        } else {
+          showToast('Admin yetkisi güncellenemedi: ' + (e.message || 'Yetki hatası'), 'error');
+        }
+      }
+    }
+
+    async function transferFounder(targetUid, targetUsername) {
+      if (!fbDb || !state.auth.isFounder) return;
+      openModal(`
+        <h3 class="font-bold text-base mb-1.5 text-amber-600">Kuruculuğu Devret</h3>
+        <p class="text-sm text-slate-600 dark:text-slate-300 mb-4"><strong>@${escapeHtml(targetUsername)}</strong> yeni <strong>Kurucu Admin</strong> olacak, sen ise normal Admin olarak kalacaksın. Emin misin?</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" id="m-cancel" class="px-4 py-2 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700">Vazgeç</button>
+          <button type="button" id="m-confirm" class="px-4 py-2 rounded-xl text-sm font-bold bg-amber-600 text-white">Evet, Devret</button>
+        </div>
+      `);
+      document.getElementById('m-cancel').addEventListener('click', closeModal);
+      document.getElementById('m-confirm').addEventListener('click', async () => {
+        closeModal();
+        const adminRef = fbDb.collection('meta').doc('admins');
+        try {
+          await fbDb.runTransaction(async tx => {
+            const snap = await tx.get(adminRef);
+            const d = snap.exists ? (snap.data() || {}) : {};
+            const current = Array.isArray(d.adminUids) ? d.adminUids.slice() : [];
+            const founder = d.founderUid || current[0] || '';
+            if (founder !== state.auth.user.uid) throw new Error('NOT_FOUNDER');
+            const nextList = current.includes(targetUid) ? current : [...current, targetUid];
+            // Put new founder first in adminUids as well
+            const ordered = [targetUid, ...nextList.filter(id => id !== targetUid)];
+            tx.update(adminRef, { founderUid: targetUid, adminUids: ordered });
+            state.auth.founderUid = targetUid;
+            state.auth.adminUids = ordered;
+            state.auth.isFounder = false;
+          });
+          showToast('Kurucu Admin yetkisi @' + targetUsername + ' kullanıcısına devredildi.', 'success');
+          await fetchAdminData();
+        } catch (e) {
+          showToast('Devretme başarısız: ' + (e.message || 'Hata'), 'error');
+        }
+      });
+    }
+
+    function openUsernameModal(isMandatory) {
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-base">${isMandatory ? 'Kullanıcı Adını Seç' : 'Kullanıcı Adını Değiştir'}</h3>
+            ${isMandatory ? '' : '<button type="button" id="m-close-uname" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>'}
+          </div>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            Sıralamada yalnızca bu kullanıcı adı görünür; e-posta adresin gizli kalır. İstediğin zaman değiştirebilirsin.
+          </p>
+          <div class="space-y-2">
+            <label for="inp-username" class="block text-xs font-semibold text-slate-600 dark:text-slate-300">Kullanıcı Adı (3–20 karakter, benzersiz)</label>
+            <input id="inp-username" type="text" maxlength="20" value="${escapeHtml(state.auth.username)}" placeholder="örn: dr_yasir" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            <div id="uname-error" class="text-xs text-rose-600 dark:text-rose-400 hidden"></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-1">
+            ${isMandatory ? '' : '<button type="button" id="m-cancel-uname" class="px-4 py-2 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700">Vazgeç</button>'}
+            <button type="button" id="m-save-uname" class="px-4 py-2 rounded-xl text-sm font-bold bg-teal-600 hover:bg-teal-700 text-white">Kaydet</button>
+          </div>
+        </div>
+      `, isMandatory);
+
+      const closeBtn = document.getElementById('m-close-uname');
+      const cancelBtn = document.getElementById('m-cancel-uname');
+      if (closeBtn) closeBtn.addEventListener('click', closeModal);
+      if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+
+      const inp = document.getElementById('inp-username');
+      const errBox = document.getElementById('uname-error');
+      const saveBtn = document.getElementById('m-save-uname');
+      if (inp) inp.focus();
+
+      async function handleSave() {
+        errBox.classList.add('hidden');
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Kontrol ediliyor...';
+        const res = await claimOrChangeUsername(inp.value);
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Kaydet';
+        if (res.ok) {
+          closeModal();
+          showToast('Kullanıcı adın kaydedildi: @' + state.auth.username, 'success');
+          render();
+        } else {
+          errBox.textContent = res.error;
+          errBox.classList.remove('hidden');
+        }
+      }
+
+      saveBtn.addEventListener('click', handleSave);
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') handleSave(); });
+    }
+
+    function openProfileModal() {
+      const m = computeUserMetrics(state.progress.history);
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-base">Hesabım</h3>
+            <button type="button" id="m-close-prof" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div>
+              <div class="font-bold text-base flex items-center gap-1.5">
+                @${escapeHtml(state.auth.username || 'isimsiz')}
+                ${state.auth.isFounder ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">KURUCU</span>' : state.auth.isAdmin ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">ADMIN</span>' : ''}
+              </div>
+              <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${m.solvedCount} çözüldü • ${m.correctCount} doğru (%${m.accuracy})</div>
+            </div>
+            <button type="button" id="btn-edit-uname" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-teal-500">
+              Değiştir
+            </button>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            İlerlemen bulutta otomatik olarak saklanır. E-posta adresin hiçbir kullanıcıyla paylaşılmaz.
+          </p>
+          <div class="flex justify-between items-center pt-2 border-t border-slate-100 dark:border-slate-800">
+            <button type="button" id="btn-logout-prof" class="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-1.5">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Çıkış Yap
+            </button>
+            <button type="button" id="m-ok-prof" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 dark:bg-white text-white dark:text-slate-900">Kapat</button>
+          </div>
+        </div>
+      `);
+      document.getElementById('m-close-prof').addEventListener('click', closeModal);
+      document.getElementById('m-ok-prof').addEventListener('click', closeModal);
+      document.getElementById('btn-edit-uname').addEventListener('click', () => openUsernameModal(false));
+      document.getElementById('btn-logout-prof').addEventListener('click', signOutUser);
+    }
+
+    function updateBannedBanner() {
+      const el = document.getElementById('banned-banner');
+      if (!el) return;
+      if (state.auth.user && state.auth.banned) el.classList.remove('hidden');
+      else el.classList.add('hidden');
+    }
+
+    // ==================== QUIZ LOGIC ====================
     function getFilteredQuestions(customFilters) {
       const f = customFilters || state.filters;
       const qSearch = (f.search || '').trim().toLocaleLowerCase('tr');
@@ -284,27 +966,17 @@
       return list.map(q => {
         if (q.type === 'mcq') {
           let opts = q.options.map(o => ({ origKey: o.key, text: o.text }));
-          if (shuffleOpt && opts.length > 2) {
-            opts = shuffleArray(opts);
-          }
+          if (shuffleOpt && opts.length > 2) opts = shuffleArray(opts);
           const displayOptions = opts.map((o, idx) => ({
             displayKey: letters[idx] || String(idx + 1),
             origKey: o.origKey,
             text: o.text
           }));
           const correctDisplay = displayOptions.find(o => o.origKey === q.answer);
-          return {
-            ...q,
-            displayOptions,
-            correctKey: correctDisplay ? correctDisplay.displayKey : null
-          };
+          return { ...q, displayOptions, correctKey: correctDisplay ? correctDisplay.displayKey : null };
         } else {
-          // matching question
           const items = q.matching.items.map((it, idx) => ({ ...it, idx }));
-          return {
-            ...q,
-            displayItems: shuffleOpt ? shuffleArray(items) : items
-          };
+          return { ...q, displayItems: shuffleOpt ? shuffleArray(items) : items };
         }
       });
     }
@@ -325,8 +997,8 @@
         rawPool: pool.slice(),
         items,
         index: 0,
-        answers: {},     // for mcq: displayKey; for matching: { itemIdx: groupKey }
-        checked: {},     // { qid: true } when graded in study mode or on finish
+        answers: {},
+        checked: {},
         mode,
         shuffleQuestions: shuffleQ,
         shuffleOptions: shuffleOpt,
@@ -353,10 +1025,7 @@
     }
 
     function stopTimer() {
-      if (timerInterval) {
-        clearInterval(timerInterval);
-        timerInterval = null;
-      }
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
     }
 
     function isQuestionCorrect(item, userAns) {
@@ -365,16 +1034,11 @@
         if (item.cancelled && !item.correctKey) return null;
         return userAns === item.correctKey;
       } else {
-        // matching: all items must match
         const total = item.displayItems.length;
-        let answered = 0;
-        let right = 0;
+        let answered = 0, right = 0;
         for (const it of item.displayItems) {
           const val = userAns[it.idx];
-          if (val) {
-            answered++;
-            if (val === it.answer) right++;
-          }
+          if (val) { answered++; if (val === it.answer) right++; }
         }
         if (answered === 0) return null;
         return right === total;
@@ -397,13 +1061,12 @@
       if (!qz || qz.finished) return;
       const item = qz.items[qz.index];
       if (item.type !== 'mcq') return;
-      if (qz.mode === 'study' && qz.checked[item.id]) return; // already checked in study mode
+      if (qz.mode === 'study' && qz.checked[item.id]) return;
 
       qz.answers[item.id] = displayKey;
       if (qz.mode === 'study') {
         qz.checked[item.id] = true;
-        const ok = isQuestionCorrect(item, displayKey);
-        recordAnswerHistory(item, ok);
+        recordAnswerHistory(item, isQuestionCorrect(item, displayKey));
       }
       render();
     }
@@ -429,8 +1092,7 @@
         return;
       }
       qz.checked[item.id] = true;
-      const ok = isQuestionCorrect(item, ans);
-      recordAnswerHistory(item, ok);
+      recordAnswerHistory(item, isQuestionCorrect(item, ans));
       render();
     }
 
@@ -439,13 +1101,11 @@
       if (!qz) return;
       stopTimer();
       qz.finished = true;
-      // Grade any ungraded answers (especially in exam mode)
       for (const item of qz.items) {
         const ans = qz.answers[item.id];
         if (!qz.checked[item.id] && ans !== undefined) {
           qz.checked[item.id] = true;
-          const ok = isQuestionCorrect(item, ans);
-          recordAnswerHistory(item, ok);
+          recordAnswerHistory(item, isQuestionCorrect(item, ans));
         }
       }
       state.resultsFilter = 'all';
@@ -468,35 +1128,56 @@
 
     function saveNote(qid, text) {
       const trimmed = text.trim();
-      if (trimmed) {
-        state.progress.notes[qid] = trimmed;
-      } else {
-        delete state.progress.notes[qid];
-      }
+      if (trimmed) state.progress.notes[qid] = trimmed;
+      else delete state.progress.notes[qid];
       saveProgress();
       showToast('Not kaydedildi.', 'success');
     }
 
+    // ==================== HEADER NAV ====================
     function updateHeaderNav() {
-      const map = {
-        setup: document.getElementById('nav-setup'),
-        quiz: document.getElementById('nav-quiz'),
-        stats: document.getElementById('nav-stats')
-      };
-      if (state.quiz && !state.quiz.finished) {
-        map.quiz.classList.remove('hidden');
-      } else {
-        map.quiz.classList.add('hidden');
-      }
-      Object.entries(map).forEach(([k, btn]) => {
+      const isSignedIn = !!state.auth.user;
+      const hasActiveQuiz = !!(state.quiz && !state.quiz.finished);
+
+      const items = [
+        { id: 'nav-setup', key: 'setup', show: true },
+        { id: 'nav-quiz', key: 'quiz', show: hasActiveQuiz },
+        { id: 'nav-leaderboard', key: 'leaderboard', show: isSignedIn }, // Misafir modunda gizli!
+        { id: 'nav-stats', key: 'stats', show: true },
+        { id: 'nav-admin', key: 'admin', show: isSignedIn && state.auth.isAdmin }
+      ];
+
+      items.forEach(({ id, key, show }) => {
+        const btn = document.getElementById(id);
         if (!btn) return;
-        const active = state.view === k || (k === 'quiz' && state.view === 'results');
-        btn.className = `nav-btn ${k === 'quiz' && (!state.quiz || state.quiz.finished) ? 'hidden ' : ''}px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5 ${
+        const active = state.view === key || (key === 'quiz' && state.view === 'results');
+        btn.className = `nav-btn ${show ? '' : 'hidden '}px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5 ${
           active
             ? 'bg-teal-600 text-white shadow-xs'
             : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
         }`;
       });
+
+      const slot = document.getElementById('auth-header-slot');
+      if (slot) {
+        if (isSignedIn) {
+          slot.innerHTML = `
+            <button type="button" id="btn-header-profile" class="ml-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 flex items-center gap-1.5 max-w-[130px] truncate">
+              <i data-lucide="user-circle" class="w-3.5 h-3.5 text-teal-600 shrink-0"></i>
+              <span class="truncate">@${escapeHtml(state.auth.username || 'profil')}</span>
+            </button>
+          `;
+          document.getElementById('btn-header-profile').addEventListener('click', openProfileModal);
+        } else {
+          slot.innerHTML = `
+            <button type="button" id="btn-header-login" class="ml-1 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 flex items-center gap-1.5">
+              <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+              <span>Giriş</span>
+            </button>
+          `;
+          document.getElementById('btn-header-login').addEventListener('click', openAuthGate);
+        }
+      }
     }
 
     // ==================== RENDER: SETUP VIEW ====================
@@ -506,7 +1187,6 @@
       const wrongCount = ALL_QUESTIONS.filter(q => state.progress.history[q.id] && !state.progress.history[q.id].correct).length;
       const starredCount = Object.keys(state.progress.starred).length;
       const solvedCount = Object.keys(state.progress.history).length;
-
       const effectiveCount = f.limit === 'all' ? matched.length : Math.min(matched.length, Number(f.limit));
 
       const deptChips = ALL_DEPTS.map(dept => {
@@ -549,7 +1229,7 @@
         <div class="space-y-5 fade-in pb-24">
           <!-- Quick Start Strip -->
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
-            <button type="button" id="quick-latest" class="text-left p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-teal-500 dark:hover:border-teal-500 transition-all shadow-xs group">
+            <button type="button" id="quick-latest" class="text-left p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-teal-500 transition-all shadow-xs group">
               <div class="flex items-center justify-between mb-1">
                 <span class="text-xs font-semibold text-teal-600 dark:text-teal-400">2025–2026</span>
                 <i data-lucide="sparkles" class="w-4 h-4 text-teal-500 group-hover:scale-110 transition-transform"></i>
@@ -607,7 +1287,6 @@
               </button>
             </div>
 
-            <!-- Dersler -->
             <div>
               <div class="flex items-center justify-between mb-2">
                 <label class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Ders / Anabilim Dalı ${f.depts.size ? `(${f.depts.size} seçili)` : '(Tümü)'}</label>
@@ -616,7 +1295,6 @@
               <div class="flex flex-wrap gap-2">${deptChips}</div>
             </div>
 
-            <!-- Yıl / Kaynak -->
             <div>
               <div class="flex items-center justify-between mb-2">
                 <label class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sınav Yılı / Kaynak ${f.years.size ? `(${f.years.size} seçili)` : '(Tümü)'}</label>
@@ -625,7 +1303,6 @@
               <div class="flex flex-wrap gap-2">${yearChips}</div>
             </div>
 
-            <!-- Hoca, Tür, Durum, Arama -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
               <div>
                 <label for="sel-author" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Hoca / Soru Sahibi</label>
@@ -669,7 +1346,6 @@
             </h2>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <!-- Mod -->
               <div class="space-y-2">
                 <span class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Çözüm Modu</span>
                 <div class="grid grid-cols-2 gap-2">
@@ -696,7 +1372,6 @@
                 </div>
               </div>
 
-              <!-- Soru Sayısı -->
               <div class="space-y-2">
                 <span class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Soru Sayısı</span>
                 <div class="flex flex-wrap gap-2">
@@ -711,7 +1386,6 @@
               </div>
             </div>
 
-            <!-- Toggles -->
             <div class="flex flex-wrap gap-x-6 gap-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
               <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
                 <input id="chk-shuffle-q" type="checkbox" ${f.shuffleQuestions ? 'checked' : ''} class="w-4 h-4 accent-teal-600 rounded" />
@@ -763,7 +1437,6 @@
       const noteText = state.progress.notes[item.id] || '';
       const deptBadge = DEPT_COLORS[item.dept] || 'bg-slate-100 text-slate-700 border-slate-200';
 
-      // Running score in study mode
       let studyRight = 0, studyWrong = 0;
       for (const it of qz.items) {
         if (qz.checked[it.id]) {
@@ -773,7 +1446,6 @@
         }
       }
 
-      // Build question body (image / table)
       let mediaHtml = '';
       if (item.image) {
         mediaHtml += `<div class="my-4 flex justify-center"><img src="${item.image}" alt="Soru görseli" class="max-w-full max-h-80 h-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white p-1" /></div>`;
@@ -793,7 +1465,6 @@
         `;
       }
 
-      // Options or Matching UI
       let answerHtml = '';
       if (item.type === 'mcq') {
         answerHtml = `<div class="space-y-2.5 mt-5">` + item.displayOptions.map(opt => {
@@ -829,15 +1500,9 @@
           `;
         }).join('') + `</div>`;
       } else {
-        // Matching question
         const ansObj = userAns || {};
         const groups = item.matching.groups;
-        const legend = groups.map(g => `
-          <div class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs sm:text-sm font-medium">
-            ${escapeHtml(g.label)}
-          </div>
-        `).join('');
-
+        const legend = groups.map(g => `<div class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs sm:text-sm font-medium">${escapeHtml(g.label)}</div>`).join('');
         const rows = item.displayItems.map((row, idx) => {
           const picked = ansObj[row.idx];
           const rowOk = isChecked && picked === row.answer;
@@ -874,16 +1539,11 @@
           <div class="mt-4 space-y-3">
             <div class="flex flex-wrap gap-2">${legend}</div>
             <div class="space-y-2">${rows}</div>
-            ${qz.mode === 'study' && !isChecked ? `
-              <button type="button" id="btn-check-matching" class="mt-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-colors">
-                Eşleştirmeleri Kontrol Et
-              </button>
-            ` : ''}
+            ${qz.mode === 'study' && !isChecked ? `<button type="button" id="btn-check-matching" class="mt-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-colors">Eşleştirmeleri Kontrol Et</button>` : ''}
           </div>
         `;
       }
 
-      // Study mode feedback banner
       let feedbackHtml = '';
       if (isChecked) {
         const ok = isQuestionCorrect(item, userAns);
@@ -902,7 +1562,6 @@
 
       return `
         <div class="space-y-4 fade-in pb-24">
-          <!-- Quiz Top Strip -->
           <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2.5">
@@ -937,9 +1596,7 @@
             </div>
           </div>
 
-          <!-- Question Card -->
           <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xs">
-            <!-- Metadata Header: Dept + Year + Author + Star -->
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-4 border-b border-slate-100 dark:border-slate-800">
               <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <span class="px-2.5 py-1 rounded-lg text-xs font-semibold border ${deptBadge}">${escapeHtml(item.dept)}</span>
@@ -965,7 +1622,6 @@
               </div>
             </div>
 
-            <!-- Question Stem -->
             <div class="text-[15px] sm:text-base font-medium leading-relaxed text-slate-900 dark:text-slate-100">
               ${formatStem(item.stem)}
             </div>
@@ -974,10 +1630,9 @@
             ${answerHtml}
             ${feedbackHtml}
 
-            <!-- Optional Note Box -->
             ${state.noteOpen ? `
               <div class="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2 fade-in">
-                <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">Bu soru için kişisel notun (tarayıcıda saklanır)</label>
+                <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">Bu soru için kişisel notun (${state.auth.user ? 'hesabında saklanır' : 'tarayıcıda saklanır'})</label>
                 <div class="flex gap-2">
                   <input id="inp-q-note" type="text" value="${escapeHtml(noteText)}" placeholder="Kısa ipucu veya hatırlatma yaz..." class="flex-1 px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500" />
                   <button type="button" id="btn-save-note" class="px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700">Kaydet</button>
@@ -986,7 +1641,6 @@
             ` : ''}
           </div>
 
-          <!-- Bottom Navigation Bar -->
           <div class="fixed bottom-0 inset-x-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 py-3 px-4">
             <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
               <button type="button" id="btn-prev-q" ${qz.index === 0 ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl font-semibold text-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1.5">
@@ -1018,7 +1672,6 @@
       let right = 0, wrong = 0, blank = 0;
       const wrongPool = [];
       const byDept = {};
-      const byAuthor = {};
 
       qz.items.forEach(item => {
         const ok = isQuestionCorrect(item, qz.answers[item.id]);
@@ -1027,10 +1680,9 @@
         else blank++;
 
         if (!byDept[item.dept]) byDept[item.dept] = { r: 0, w: 0, b: 0 };
-        if (!byAuthor[item.author]) byAuthor[item.author] = { r: 0, w: 0, b: 0 };
-        if (ok === true) { byDept[item.dept].r++; byAuthor[item.author].r++; }
-        else if (ok === false) { byDept[item.dept].w++; byAuthor[item.author].w++; }
-        else { byDept[item.dept].b++; byAuthor[item.author].b++; }
+        if (ok === true) byDept[item.dept].r++;
+        else if (ok === false) byDept[item.dept].w++;
+        else byDept[item.dept].b++;
       });
 
       const graded = right + wrong;
@@ -1052,7 +1704,6 @@
         `;
       }).join('');
 
-      // Review list
       const reviewItems = qz.items.filter(item => {
         const ok = isQuestionCorrect(item, qz.answers[item.id]);
         if (state.resultsFilter === 'wrong') return ok === false;
@@ -1061,7 +1712,7 @@
         return true;
       });
 
-      const reviewHtml = reviewItems.map((item, i) => {
+      const reviewHtml = reviewItems.map(item => {
         const ans = qz.answers[item.id];
         const ok = isQuestionCorrect(item, ans);
         const statusBadge = ok === true
@@ -1110,16 +1761,13 @@
 
       return `
         <div class="space-y-5 fade-in pb-12">
-          <!-- Summary Banner -->
           <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xs">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 class="text-xl sm:text-2xl font-extrabold">Test Tamamlandı!</h2>
                 <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">${qz.items.length} soru • Süre: ${formatTime(qz.elapsedSec)}</p>
               </div>
-              <div class="text-3xl sm:text-4xl font-extrabold ${acc >= 70 ? 'text-emerald-600' : acc >= 50 ? 'text-amber-600' : 'text-rose-600'}">
-                %${acc}
-              </div>
+              <div class="text-3xl sm:text-4xl font-extrabold ${acc >= 70 ? 'text-emerald-600' : acc >= 50 ? 'text-amber-600' : 'text-rose-600'}">%${acc}</div>
             </div>
 
             <div class="grid grid-cols-3 gap-3 mt-5">
@@ -1137,42 +1785,24 @@
               </div>
             </div>
 
-            <!-- Action Buttons -->
             <div class="flex flex-wrap gap-2.5 mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-              ${wrongPool.length > 0 ? `
-                <button type="button" id="btn-retry-wrong" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5">
-                  <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Sadece Yanlışları Çöz (${wrongPool.length})
-                </button>
-              ` : ''}
-              <button type="button" id="btn-retry-shuffle" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-1.5">
-                <i data-lucide="shuffle" class="w-4 h-4"></i> Karıştırıp Tekrar Çöz
-              </button>
-              <button type="button" id="btn-retry-same" class="px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5">
-                <i data-lucide="repeat" class="w-4 h-4"></i> Aynı Sırayla Tekrar
-              </button>
-              <button type="button" id="btn-back-setup" class="px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5">
-                <i data-lucide="sliders-horizontal" class="w-4 h-4"></i> Yeni Test Kur
-              </button>
+              ${wrongPool.length > 0 ? `<button type="button" id="btn-retry-wrong" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Sadece Yanlışları Çöz (${wrongPool.length})</button>` : ''}
+              <button type="button" id="btn-retry-shuffle" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-1.5"><i data-lucide="shuffle" class="w-4 h-4"></i> Karıştırıp Tekrar Çöz</button>
+              <button type="button" id="btn-retry-same" class="px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"><i data-lucide="repeat" class="w-4 h-4"></i> Aynı Sırayla Tekrar</button>
+              <button type="button" id="btn-back-setup" class="px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i> Yeni Test Kur</button>
             </div>
           </div>
 
-          <!-- Dept Breakdown -->
           <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
             <h3 class="font-bold text-base">Ders Bazlı Performans</h3>
             <div class="space-y-3">${deptRows}</div>
           </div>
 
-          <!-- Detailed Review -->
           <div class="space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="font-bold text-base">Cevap İncelemesi (${reviewItems.length})</h3>
               <div class="flex gap-1.5">
-                ${[
-                  ['all', 'Tümü'],
-                  ['wrong', `Yanlışlar (${wrong})`],
-                  ['blank', `Boşlar (${blank})`],
-                  ['starred', 'Yıldızlılar']
-                ].map(([k, lbl]) => `
+                ${[['all', 'Tümü'], ['wrong', `Yanlışlar (${wrong})`], ['blank', `Boşlar (${blank})`], ['starred', 'Yıldızlılar']].map(([k, lbl]) => `
                   <button type="button" data-rfilter="${k}" class="rfilter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     state.resultsFilter === k
                       ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
@@ -1182,6 +1812,236 @@
               </div>
             </div>
             <div class="space-y-2.5">${reviewHtml || '<div class="p-6 text-center text-sm text-slate-500 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">Bu filtrede soru yok.</div>'}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== RENDER: LEADERBOARD VIEW ====================
+    function renderLeaderboard() {
+      if (!state.auth.user) return renderSetup();
+      const lb = state.leaderboard;
+
+      let sorted = lb.rows.slice();
+      if (lb.tab === 'correct') {
+        sorted.sort((a, b) => b.correctCount - a.correctCount || b.accuracy - a.accuracy || b.solvedCount - a.solvedCount);
+      } else if (lb.tab === 'solved') {
+        sorted.sort((a, b) => b.solvedCount - a.solvedCount || b.correctCount - a.correctCount);
+      } else {
+        // accuracy tab: min 30 solved questions!
+        sorted = sorted.filter(r => r.solvedCount >= 30);
+        sorted.sort((a, b) => b.accuracy - a.accuracy || b.correctCount - a.correctCount);
+      }
+
+      const myRankIdx = sorted.findIndex(r => r.uid === state.auth.user.uid);
+      const myMetrics = computeUserMetrics(state.progress.history);
+
+      const rowsHtml = sorted.map((r, idx) => {
+        const isMe = r.uid === state.auth.user.uid;
+        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `<span class="text-xs font-bold text-slate-400">#${idx + 1}</span>`;
+        const primaryMetric = lb.tab === 'correct'
+          ? `<span class="font-extrabold text-emerald-600 dark:text-emerald-400">${r.correctCount} doğru</span>`
+          : lb.tab === 'solved'
+            ? `<span class="font-extrabold text-teal-600 dark:text-teal-400">${r.solvedCount} soru</span>`
+            : `<span class="font-extrabold text-indigo-600 dark:text-indigo-400">%${r.accuracy}</span>`;
+
+        return `
+          <tr class="${isMe ? 'bg-teal-50/80 dark:bg-teal-950/40' : ''}">
+            <td class="py-3 pl-4 pr-2 w-12 text-center">${medal}</td>
+            <td class="py-3 px-2 font-semibold text-sm">
+              @${escapeHtml(r.username)}
+              ${isMe ? '<span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-600 text-white">SEN</span>' : ''}
+            </td>
+            <td class="py-3 px-2 text-right text-sm">${primaryMetric}</td>
+            <td class="py-3 px-2 text-right text-xs text-slate-500 dark:text-slate-400 hidden sm:table-cell">${r.solvedCount} çözüldü</td>
+            <td class="py-3 pl-2 pr-4 text-right text-xs font-semibold text-slate-600 dark:text-slate-300">%${r.accuracy}</td>
+          </tr>
+        `;
+      }).join('');
+
+      return `
+        <div class="space-y-5 fade-in pb-12">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-extrabold flex items-center gap-2">
+                <i data-lucide="trophy" class="w-5 h-5 text-amber-500"></i>
+                Sıralama Tablosu
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">E-postalar gizlidir; yalnızca kullanıcı adları görünür.</p>
+            </div>
+            <button type="button" id="btn-refresh-lb" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-teal-500 flex items-center gap-1.5">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5 ${lb.loading ? 'animate-spin' : ''}"></i> Yenile
+            </button>
+          </div>
+
+          <!-- My Summary Strip -->
+          <div class="p-4 rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 text-white shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="text-xs opacity-85">Senin Durumun (@${escapeHtml(state.auth.username || 'isimsiz')})</div>
+              <div class="text-lg font-extrabold mt-0.5">
+                ${state.auth.banned ? 'Sıralamadan gizlendi' : myRankIdx >= 0 ? `${myRankIdx + 1}. Sıradasın` : (lb.tab === 'accuracy' && myMetrics.solvedCount < 30 ? `Oran sırası için ${30 - myMetrics.solvedCount} soru daha çöz` : 'Henüz listede değilsin')}
+              </div>
+            </div>
+            <div class="flex gap-4 text-right">
+              <div><div class="text-lg font-extrabold">${myMetrics.correctCount}</div><div class="text-[11px] opacity-85">Doğru</div></div>
+              <div><div class="text-lg font-extrabold">${myMetrics.solvedCount}</div><div class="text-[11px] opacity-85">Çözülen</div></div>
+              <div><div class="text-lg font-extrabold">%${myMetrics.accuracy}</div><div class="text-[11px] opacity-85">Oran</div></div>
+            </div>
+          </div>
+
+          <!-- 3 Ranking Tabs -->
+          <div class="grid grid-cols-3 gap-2">
+            ${[
+              ['correct', 'En Çok Doğru', 'check-circle-2'],
+              ['solved', 'En Çok Çözen', 'layers'],
+              ['accuracy', 'Doğruluk Oranı', 'target']
+            ].map(([k, lbl, ic]) => `
+              <button type="button" data-lbtab="${k}" class="lb-tab-btn p-2.5 sm:p-3 rounded-xl border text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 ${
+                lb.tab === k
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white shadow-xs'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-teal-400'
+              }">
+                <i data-lucide="${ic}" class="w-4 h-4 shrink-0"></i>
+                <span class="truncate">${lbl}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          ${lb.tab === 'accuracy' ? `
+            <div class="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-900 text-xs text-indigo-800 dark:text-indigo-300 flex items-center gap-2">
+              <i data-lucide="info" class="w-4 h-4 shrink-0"></i>
+              <span>Adil sıralama için doğruluk oranı listesinde yalnızca <strong>en az 30 soru çözmüş</strong> kullanıcılar yer alır.</span>
+            </div>
+          ` : ''}
+
+          <!-- Table -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+            ${lb.loading ? `
+              <div class="p-10 text-center text-sm text-slate-500">Sıralama yükleniyor...</div>
+            ` : lb.error ? `
+              <div class="p-8 text-center text-sm text-rose-600 dark:text-rose-400">${escapeHtml(lb.error)}</div>
+            ` : sorted.length === 0 ? `
+              <div class="p-10 text-center text-sm text-slate-500">Bu kategoride henüz sıralamaya giren kullanıcı yok.</div>
+            ` : `
+              <table class="w-full text-left">
+                <thead class="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th class="py-2.5 pl-4 pr-2 text-center">Sıra</th>
+                    <th class="py-2.5 px-2">Kullanıcı</th>
+                    <th class="py-2.5 px-2 text-right">${lb.tab === 'correct' ? 'Doğru' : lb.tab === 'solved' ? 'Toplam' : 'Oran'}</th>
+                    <th class="py-2.5 px-2 text-right hidden sm:table-cell">Çözülen</th>
+                    <th class="py-2.5 pl-2 pr-4 text-right">Başarı</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">${rowsHtml}</tbody>
+              </table>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== RENDER: ADMIN PANEL VIEW ====================
+    function renderAdmin() {
+      if (!state.auth.user || !state.auth.isAdmin) return renderSetup();
+      const ad = state.admin;
+      const q = ad.search.trim().toLocaleLowerCase('tr');
+      const adminCount = state.auth.adminUids.length;
+
+      const filtered = ad.users.filter(u => {
+        if (ad.filter === 'banned' && !u.banned) return false;
+        if (ad.filter === 'admins' && !u.isAdmin) return false;
+        if (q && !u.username.toLocaleLowerCase('tr').includes(q)) return false;
+        return true;
+      });
+
+      const rows = filtered.map(u => {
+        const isMe = u.uid === state.auth.user.uid;
+        const canBan = !isMe && !u.isFounder && (!u.isAdmin || state.auth.isFounder);
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-bold text-sm">@${escapeHtml(u.username)}</span>
+                ${isMe ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300">SEN</span>' : ''}
+                ${u.isFounder ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">KURUCU</span>' : u.isAdmin ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300">ADMIN</span>' : ''}
+                ${u.banned ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">ENGELLİ</span>' : ''}
+              </div>
+              <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                ${u.solvedCount} çözüldü • ${u.correctCount} doğru • %${u.accuracy} başarı
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              ${canBan ? `
+                <button type="button" data-ban-uid="${u.uid}" data-ban-next="${u.banned ? '0' : '1'}" class="admin-ban-btn px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  u.banned
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100'
+                }">
+                  ${u.banned ? 'Engeli Kaldır' : 'Engelle'}
+                </button>
+              ` : ''}
+
+              ${state.auth.isFounder && !isMe ? (
+                u.isAdmin ? `
+                  <button type="button" data-transfer-uid="${u.uid}" data-transfer-name="${escapeHtml(u.username)}" class="admin-transfer-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100">
+                    Kuruculuğu Devret
+                  </button>
+                  <button type="button" data-role-uid="${u.uid}" data-role-next="0" class="admin-role-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    Adminliği Al
+                  </button>
+                ` : `
+                  <button type="button" data-role-uid="${u.uid}" data-role-next="1" class="admin-role-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">
+                    Admin Yap
+                  </button>
+                `
+              ) : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="space-y-5 fade-in pb-12">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-extrabold flex items-center gap-2">
+                <i data-lucide="shield-check" class="w-5 h-5 text-indigo-600"></i>
+                Yönetici Paneli
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                Toplam ${ad.users.length} kayıtlı kullanıcı • ${adminCount} aktif admin
+              </p>
+            </div>
+            <button type="button" id="btn-refresh-admin" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 flex items-center gap-1.5">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5 ${ad.loading ? 'animate-spin' : ''}"></i> Yenile
+            </button>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
+            <i data-lucide="shield-alert" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
+            <span><strong>Kurucu Admin Koruması:</strong> Kurucu Admin hiçbir yönetici tarafından engellenemez veya yetkisi alınamaz; diğer adminler de birbirini engelleyemez. Admin ekleme/çıkarma ve kuruculuk devri yalnızca <strong>Kurucu Admin</strong> tarafından yapılır.</span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <div class="relative flex-1">
+              <input id="inp-admin-search" type="text" value="${escapeHtml(ad.search)}" placeholder="Kullanıcı adı ara..." class="w-full pl-9 pr-3 py-2 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            </div>
+            <div class="flex gap-1.5">
+              ${[['all', 'Tümü'], ['banned', 'Engelliler'], ['admins', 'Adminler']].map(([k, lbl]) => `
+                <button type="button" data-afilter="${k}" class="afilter-btn px-3.5 py-2 rounded-xl text-xs font-semibold border ${
+                  ad.filter === k
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                }">${lbl}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            ${ad.loading ? '<div class="p-8 text-center text-sm text-slate-500">Kullanıcılar yükleniyor...</div>' : (rows || '<div class="p-8 text-center text-sm text-slate-500 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">Eşleşen kullanıcı bulunamadı.</div>')}
           </div>
         </div>
       `;
@@ -1235,14 +2095,13 @@
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-xl font-extrabold">Genel İlerleme &amp; İstatistikler</h2>
-              <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Tüm verilerin tarayıcında otomatik olarak saklanır.</p>
+              <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">${state.auth.user ? 'Verilerin hem tarayıcıda hem bulutta otomatik saklanır.' : 'Verilerin bu tarayıcıda otomatik saklanır. Cihazlar arası eşitleme için giriş yapabilirsin.'}</p>
             </div>
             <button type="button" id="btn-reset-progress" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-1.5">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> İlerlemeyi Sıfırla
             </button>
           </div>
 
-          <!-- Top KPIs -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
               <div class="text-xs text-slate-500 dark:text-slate-400">Çözülen Soru</div>
@@ -1262,13 +2121,11 @@
             </div>
           </div>
 
-          <!-- Dept Mastery -->
           <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
             <h3 class="font-bold text-base">Ders Bazlı İlerleme</h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${deptCards}</div>
           </div>
 
-          <!-- Author Table -->
           <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
             <h3 class="font-bold text-base">Hoca Bazlı Soru Dağılımı ve Başarı</h3>
             <div class="overflow-x-auto">
@@ -1306,8 +2163,7 @@
       if (!qz) return;
       const grid = document.getElementById('drawer-grid');
       const sub = document.getElementById('drawer-subtitle');
-      const answeredCount = Object.keys(qz.answers).length;
-      sub.textContent = `${answeredCount} / ${qz.items.length} soru yanıtlandı`;
+      sub.textContent = `${Object.keys(qz.answers).length} / ${qz.items.length} soru yanıtlandı`;
 
       grid.innerHTML = qz.items.map((it, idx) => {
         const ans = qz.answers[it.id];
@@ -1323,11 +2179,7 @@
         }
         const currentRing = idx === qz.index ? 'ring-2 ring-offset-2 ring-teal-500 dark:ring-offset-slate-900' : '';
         const starDot = star ? '<span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 border border-white dark:border-slate-900"></span>' : '';
-        return `
-          <button type="button" data-jump="${idx}" class="drawer-jump relative h-10 rounded-lg font-bold text-xs border transition-transform hover:scale-105 ${cls} ${currentRing}">
-            ${idx + 1}${starDot}
-          </button>
-        `;
+        return `<button type="button" data-jump="${idx}" class="drawer-jump relative h-10 rounded-lg font-bold text-xs border transition-transform hover:scale-105 ${cls} ${currentRing}">${idx + 1}${starDot}</button>`;
       }).join('');
 
       grid.querySelectorAll('.drawer-jump').forEach(btn => {
@@ -1358,6 +2210,8 @@
       else if (state.view === 'quiz') root.innerHTML = renderQuiz();
       else if (state.view === 'results') root.innerHTML = renderResults();
       else if (state.view === 'stats') root.innerHTML = renderStats();
+      else if (state.view === 'leaderboard') root.innerHTML = renderLeaderboard();
+      else if (state.view === 'admin') root.innerHTML = renderAdmin();
 
       if (window.lucide) window.lucide.createIcons();
       bindViewEvents();
@@ -1419,43 +2273,20 @@
           render();
         });
 
-        document.getElementById('btn-start-quiz').addEventListener('click', () => {
-          startQuiz(getFilteredQuestions());
-        });
-
-        // Quick starts
-        document.getElementById('quick-latest').addEventListener('click', () => {
-          const pool = ALL_QUESTIONS.filter(q => q.year === '2025-2026' && !q.cancelled);
-          startQuiz(pool, { limit: 'all' });
-        });
-        document.getElementById('quick-formatif').addEventListener('click', () => {
-          const pool = ALL_QUESTIONS.filter(q => q.year === 'Anatomi Formatif (2026)');
-          startQuiz(pool, { limit: 'all' });
-        });
-        document.getElementById('quick-miko').addEventListener('click', () => {
-          const pool = ALL_QUESTIONS.filter(q => q.year === 'Çalışma Bankası');
-          startQuiz(pool, { limit: 'all' });
-        });
-        document.getElementById('quick-wrong').addEventListener('click', () => {
-          const pool = ALL_QUESTIONS.filter(q => state.progress.history[q.id] && !state.progress.history[q.id].correct);
-          startQuiz(pool, { limit: 'all', mode: 'study' });
-        });
-        document.getElementById('quick-starred').addEventListener('click', () => {
-          const pool = ALL_QUESTIONS.filter(q => !!state.progress.starred[q.id]);
-          startQuiz(pool, { limit: 'all', mode: 'study' });
-        });
+        document.getElementById('btn-start-quiz').addEventListener('click', () => startQuiz(getFilteredQuestions()));
+        document.getElementById('quick-latest').addEventListener('click', () => startQuiz(ALL_QUESTIONS.filter(q => q.year === '2025-2026' && !q.cancelled), { limit: 'all' }));
+        document.getElementById('quick-formatif').addEventListener('click', () => startQuiz(ALL_QUESTIONS.filter(q => q.year === 'Anatomi Formatif (2026)'), { limit: 'all' }));
+        document.getElementById('quick-miko').addEventListener('click', () => startQuiz(ALL_QUESTIONS.filter(q => q.year === 'Çalışma Bankası'), { limit: 'all' }));
+        document.getElementById('quick-wrong').addEventListener('click', () => startQuiz(ALL_QUESTIONS.filter(q => state.progress.history[q.id] && !state.progress.history[q.id].correct), { limit: 'all', mode: 'study' }));
+        document.getElementById('quick-starred').addEventListener('click', () => startQuiz(ALL_QUESTIONS.filter(q => !!state.progress.starred[q.id]), { limit: 'all', mode: 'study' }));
       }
 
       if (state.view === 'quiz' && state.quiz) {
         const qz = state.quiz;
         const item = qz.items[qz.index];
 
-        document.querySelectorAll('.opt-btn').forEach(btn => {
-          btn.addEventListener('click', () => selectMcqOption(btn.dataset.opt));
-        });
-        document.querySelectorAll('.match-btn').forEach(btn => {
-          btn.addEventListener('click', () => selectMatchingChoice(Number(btn.dataset.matchRow), btn.dataset.matchGrp));
-        });
+        document.querySelectorAll('.opt-btn').forEach(btn => btn.addEventListener('click', () => selectMcqOption(btn.dataset.opt)));
+        document.querySelectorAll('.match-btn').forEach(btn => btn.addEventListener('click', () => selectMatchingChoice(Number(btn.dataset.matchRow), btn.dataset.matchGrp)));
         const chkMatch = document.getElementById('btn-check-matching');
         if (chkMatch) chkMatch.addEventListener('click', checkMatchingQuestion);
 
@@ -1464,8 +2295,7 @@
         const saveNoteBtn = document.getElementById('btn-save-note');
         if (saveNoteBtn) {
           saveNoteBtn.addEventListener('click', () => {
-            const val = document.getElementById('inp-q-note').value;
-            saveNote(item.id, val);
+            saveNote(item.id, document.getElementById('inp-q-note').value);
             render();
           });
         }
@@ -1513,22 +2343,11 @@
             startQuiz(pool, { mode: 'study', shuffleQuestions: true, shuffleOptions: qz.shuffleOptions, limit: 'all' });
           });
         }
-        document.getElementById('btn-retry-shuffle').addEventListener('click', () => {
-          startQuiz(qz.rawPool, { mode: qz.mode, shuffleQuestions: true, shuffleOptions: qz.shuffleOptions, limit: qz.items.length });
-        });
-        document.getElementById('btn-retry-same').addEventListener('click', () => {
-          startQuiz(qz.items, { mode: qz.mode, shuffleQuestions: false, shuffleOptions: false, limit: 'all' });
-        });
-        document.getElementById('btn-back-setup').addEventListener('click', () => {
-          state.view = 'setup';
-          render();
-        });
-        document.querySelectorAll('.rfilter-btn').forEach(btn => {
-          btn.addEventListener('click', () => { state.resultsFilter = btn.dataset.rfilter; render(); });
-        });
-        document.querySelectorAll('.review-star-btn').forEach(btn => {
-          btn.addEventListener('click', () => toggleStar(btn.dataset.reviewStar));
-        });
+        document.getElementById('btn-retry-shuffle').addEventListener('click', () => startQuiz(qz.rawPool, { mode: qz.mode, shuffleQuestions: true, shuffleOptions: qz.shuffleOptions, limit: qz.items.length }));
+        document.getElementById('btn-retry-same').addEventListener('click', () => startQuiz(qz.items, { mode: qz.mode, shuffleQuestions: false, shuffleOptions: false, limit: 'all' }));
+        document.getElementById('btn-back-setup').addEventListener('click', () => { state.view = 'setup'; render(); });
+        document.querySelectorAll('.rfilter-btn').forEach(btn => btn.addEventListener('click', () => { state.resultsFilter = btn.dataset.rfilter; render(); }));
+        document.querySelectorAll('.review-star-btn').forEach(btn => btn.addEventListener('click', () => toggleStar(btn.dataset.reviewStar)));
       }
 
       if (state.view === 'stats') {
@@ -1553,16 +2372,65 @@
           });
         });
       }
+
+      if (state.view === 'leaderboard') {
+        document.getElementById('btn-refresh-lb').addEventListener('click', fetchLeaderboard);
+        document.querySelectorAll('.lb-tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => { state.leaderboard.tab = btn.dataset.lbtab; render(); });
+        });
+      }
+
+      if (state.view === 'admin') {
+        document.getElementById('btn-refresh-admin').addEventListener('click', fetchAdminData);
+        const aSearch = document.getElementById('inp-admin-search');
+        aSearch.addEventListener('input', e => {
+          const pos = e.target.selectionStart;
+          state.admin.search = e.target.value;
+          render();
+          const nextEl = document.getElementById('inp-admin-search');
+          if (nextEl) { nextEl.focus(); nextEl.setSelectionRange(pos, pos); }
+        });
+        document.querySelectorAll('.afilter-btn').forEach(btn => {
+          btn.addEventListener('click', () => { state.admin.filter = btn.dataset.afilter; render(); });
+        });
+        document.querySelectorAll('.admin-ban-btn').forEach(btn => {
+          btn.addEventListener('click', () => adminToggleBan(btn.dataset.banUid, btn.dataset.banNext === '1'));
+        });
+        document.querySelectorAll('.admin-role-btn').forEach(btn => {
+          btn.addEventListener('click', () => adminToggleRole(btn.dataset.roleUid, btn.dataset.roleNext === '1'));
+        });
+        document.querySelectorAll('.admin-transfer-btn').forEach(btn => {
+          btn.addEventListener('click', () => transferFounder(btn.dataset.transferUid, btn.dataset.transferName));
+        });
+      }
     }
 
-    // Global Header & Modal Listeners
+    // ==================== GLOBAL LISTENERS ====================
     document.getElementById('nav-setup').addEventListener('click', () => { state.view = 'setup'; render(); });
     document.getElementById('nav-quiz').addEventListener('click', () => { if (state.quiz) { state.view = state.quiz.finished ? 'results' : 'quiz'; render(); } });
     document.getElementById('nav-stats').addEventListener('click', () => { state.view = 'stats'; render(); });
+    document.getElementById('nav-leaderboard').addEventListener('click', () => {
+      if (!state.auth.user) return;
+      state.view = 'leaderboard';
+      fetchLeaderboard();
+    });
+    document.getElementById('nav-admin').addEventListener('click', () => {
+      if (!state.auth.user || !state.auth.isAdmin) return;
+      state.view = 'admin';
+      fetchAdminData();
+    });
+
+    document.getElementById('gate-google-btn').addEventListener('click', signInWithGoogle);
+    document.getElementById('gate-guest-btn').addEventListener('click', () => {
+      state.auth.guestMode = true;
+      setGuestDismissed(true);
+      closeAuthGate();
+      render();
+    });
 
     document.getElementById('btn-theme').addEventListener('click', () => {
       state.progress.dark = !state.progress.dark;
-      saveProgress();
+      saveProgress(true);
       applyTheme();
     });
 
@@ -1583,14 +2451,13 @@
     });
 
     document.getElementById('modal-backdrop').addEventListener('click', e => {
-      if (e.target.id === 'modal-backdrop') closeModal();
+      if (e.target.id === 'modal-backdrop' && e.currentTarget.dataset.locked !== '1') closeModal();
     });
     document.getElementById('btn-close-drawer').addEventListener('click', closeDrawer);
     document.getElementById('nav-drawer-backdrop').addEventListener('click', e => {
       if (e.target.id === 'nav-drawer-backdrop') closeDrawer();
     });
 
-    // Keyboard Shortcuts
     document.addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
       if (state.view !== 'quiz' || !state.quiz || state.quiz.finished) return;
@@ -1607,7 +2474,9 @@
       } else if (k === 'g') {
         openDrawer();
       } else if (k === 'escape') {
-        closeDrawer(); closeModal();
+        closeDrawer();
+        const mb = document.getElementById('modal-backdrop');
+        if (mb && mb.dataset.locked !== '1') closeModal();
       } else if (item.type === 'mcq') {
         const keyMap = { a: 'A', b: 'B', c: 'C', d: 'D', e: 'E', '1': 'A', '2': 'B', '3': 'C', '4': 'D', '5': 'E' };
         const target = keyMap[k];
@@ -1617,9 +2486,33 @@
       }
     });
 
-    // Init
+    // ==================== AUTH STATE INIT ====================
     applyTheme();
     render();
+
+    if (fbAuth) {
+      fbAuth.onAuthStateChanged(user => {
+        state.auth.ready = true;
+        if (user) {
+          state.auth.user = user;
+          state.auth.guestMode = false;
+          closeAuthGate();
+          loadUserCloudProfile(user);
+        } else {
+          state.auth.user = null;
+          state.auth.username = '';
+          state.auth.isAdmin = false;
+          state.auth.banned = false;
+          updateBannedBanner();
+          render();
+          if (!state.auth.guestMode) {
+            openAuthGate();
+          }
+        }
+      });
+    } else if (!state.auth.guestMode) {
+      openAuthGate();
+    }
   })();
   </script>
 </body>
